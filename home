@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demand Matrix - Daily Report</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+
+    <style>
+        :root {
+            --bg-main: #121214;
+            --bg-panel: #1a1a1f;
+            --bg-sidebar: #151519;
+            --accent-red: #e62e4d;
+            --text-main: #f0f0f0;
+            --text-muted: #8b8b99;
+            --border-color: #2a2a35;
+            --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: var(--font-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            font-size: 14px;
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar { width: 260px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; flex-shrink: 0; z-index: 10;}
+        .logo-area { padding: 20px; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border-color); }
+        .logo-icon { width: 24px; height: 24px; background-color: var(--accent-red); border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; }
+        .logo-icon::after { content: ''; width: 12px; height: 12px; background-color: var(--bg-sidebar); border-radius: 50%; }
+        .nav-menu { padding: 15px; border-bottom: 1px solid var(--border-color); }
+        .nav-item { padding: 10px 15px; margin-bottom: 5px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 12px; color: var(--text-muted); transition: 0.2s; }
+        .nav-item i { width: 20px; text-align: center; }
+        .nav-item.active { background-color: var(--accent-red); color: white; }
+        .nav-item:hover:not(.active) { color: white; background-color: rgba(255,255,255,0.05); }
+
+        /* RECENT ACTIVITY */
+        .live-feed { padding: 15px; overflow-y: auto; flex: 1; }
+        .feed-header { font-size: 11px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 15px; letter-spacing: 1px; display: flex; justify-content: space-between; }
+        .feed-container { display: flex; flex-direction: column; gap: 15px; }
+        .feed-item { padding-left: 15px; position: relative; font-size: 13px; }
+        .feed-item::before { content: ''; position: absolute; left: 0; top: 4px; width: 8px; height: 8px; border-radius: 50%; }
+        .feed-item.replace::before { background-color: var(--accent-red); box-shadow: 0 0 8px rgba(230,46,77,0.5); }
+        .feed-item.repair::before { background-color: #555; }
+        .feed-item span { display: block; color: var(--text-muted); font-size: 11px; margin-top: 3px; }
+        .feed-item strong { color: #fff; font-weight: 500;}
+
+        /* --- MAIN CONTENT --- */
+        .main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; }
+        .top-nav { height: 65px; padding: 0 25px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); background-color: var(--bg-sidebar); flex-shrink: 0; z-index: 5;}
+        .top-nav h1 { font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 10px;}
+        
+        .header-controls { display: flex; align-items: center; gap: 20px; }
+        .search-bar { background: rgba(255,255,255,0.05); border: 1px solid var(--border-color); border-radius: 4px; padding: 6px 12px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+        .search-bar input { background: transparent; border: none; color: white; outline: none; width: 150px; }
+        .time-filters { display: flex; background: rgba(255,255,255,0.05); border-radius: 4px; overflow: hidden; border: 1px solid var(--border-color); }
+        .time-filters button { background: transparent; border: none; color: var(--text-muted); padding: 6px 12px; cursor: pointer; transition: 0.2s;}
+        .time-filters button.active { background: rgba(255,255,255,0.1); color: white; }
+        .user-actions { display: flex; gap: 15px; color: var(--text-muted); font-size: 18px; }
+
+        /* --- DASHBOARD GRID --- */
+        .dashboard-grid { padding: 20px; display: grid; grid-template-columns: 1fr 1fr; grid-gap: 20px; align-content: start; }
+        
+        .panel { 
+            background-color: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 8px; padding: 15px; display: flex; flex-direction: column; transition: 0.3s;
+            animation: fadeUp 0.6s ease-out backwards;
+        }
+        .panel:nth-child(1) { animation-delay: 0.1s; }
+        .panel:nth-child(2) { animation-delay: 0.2s; }
+        .panel:nth-child(3) { animation-delay: 0.3s; }
+        .panel:nth-child(4) { animation-delay: 0.4s; }
+        .panel:nth-child(5) { animation-delay: 0.5s; }
+        .panel:nth-child(6) { animation-delay: 0.6s; }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .panel:hover { border-color: rgba(230, 46, 77, 0.3); box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+        .panel-header { font-size: 12px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 15px; letter-spacing: 0.5px; display: flex; justify-content: space-between; align-items: center; }
+
+        /* --- WIDGETS --- */
+        .metrics-row { display: flex; justify-content: space-between; align-items: center; height: 180px; }
+        .donut-container { position: relative; width: 120px; height: 120px; }
+        .donut-container.large { width: 150px; height: 150px; }
+        .donut-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; width: 100%;}
+        .donut-center h2 { font-size: 20px; color: var(--accent-red); margin: 0; }
+        .donut-center.large h2 { font-size: 28px; }
+        .donut-center p { font-size: 11px; color: var(--text-muted); margin: 0; }
+        .legend-list { list-style: none; font-size: 12px; color: var(--text-muted); }
+        .legend-list li { margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+        .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+        .radar-container { width: 140px; height: 140px; position: relative; }
+
+        .mosaic-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5px; height: 180px; }
+        .m-box { padding: 10px; border-radius: 4px; display: flex; flex-direction: column; justify-content: space-between; color: #fff; font-size: 12px; transition: 0.3s; }
+        .m-box h4 { font-size: 12px; font-weight: normal; margin-bottom: 4px; }
+        .m-box h2 { font-size: 18px; margin: 0; }
+        .m-red { background: var(--accent-red); grid-row: span 2; }
+        .m-orange { background: #e67e22; }
+        .m-yellow { background: #555; color: #fff; }
+        .m-purple { background: #333; }
+        .m-green { background: #2a2a35; }
+
+        .chart-wrapper { height: 200px; width: 100%; }
+        .semi-circle-container { height: 200px; width: 100%; display: flex; justify-content: center; align-items: flex-end; position: relative;}
+
+        /* Heatmap Specific CSS */
+        .map-container { display: flex; height: 220px; gap: 15px; }
+        .map-list { width: 120px; list-style: none; font-size: 12px; color: var(--text-muted); }
+        .map-list li { margin-bottom: 10px; display: flex; align-items: center; gap: 8px; justify-content: space-between;}
+        .map-list span.zip { display: flex; align-items: center; gap: 8px;}
+        .map-list span.zip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent-red); }
+        .map-visual { 
+            flex: 1; 
+            background: #111; 
+            border-radius: 6px; 
+            position: relative; 
+            overflow: hidden; 
+            border: 1px solid var(--border-color);
+        }
+        #realMap {
+            width: 100%;
+            height: 100%;
+            z-index: 1; /* Keep map under standard dropdowns */
+        }
+        /* Overriding Leaflet defaults for dark theme integration */
+        .leaflet-container { background: #111 !important; outline: none; }
+        .leaflet-control-attribution { display: none !important; }
+
+        /* Table CSS */
+        table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+        th { color: var(--text-muted); padding: 10px 5px; border-bottom: 1px solid var(--border-color); font-weight: normal; }
+        td { padding: 12px 5px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <div class="logo-area">
+            <div class="logo-icon"></div>
+            NEXUS MATRIX
+        </div>
+        <div class="nav-menu">
+            <div class="nav-item active"><i class="fas fa-th-large"></i> LEAD CONSOLE</div>
+            <div class="nav-item"><i class="fas fa-map-marker-alt"></i> DEMAND MAP</div>
+            <div class="nav-item"><i class="fas fa-chart-line"></i> PERFORMANCE</div>
+            <div class="nav-item"><i class="fas fa-user"></i> ACCOUNT PROFILE</div>
+            <div class="nav-item"><i class="fas fa-file-alt"></i> REPORTS</div>
+        </div>
+        <div class="live-feed">
+            <div class="feed-header"><span>Recent Activity Stream</span> <i class="fas fa-history"></i></div>
+            <div class="feed-container">
+                <div class="feed-item replace">
+                    <strong>Marcus Johnson</strong><br>Replacement Request
+                    <span>Signal in 75035 - Today, 09:14 AM</span>
+                </div>
+                <div class="feed-item repair">
+                    <strong>Sarah Williams</strong><br>Roof Repair
+                    <span>Signal in 75002 - Today, 08:30 AM</span>
+                </div>
+                <div class="feed-item replace">
+                    <strong>David Lee</strong><br>Replacement Request
+                    <span>Signal in 76248 - Yesterday, 04:45 PM</span>
+                </div>
+                <div class="feed-item repair">
+                    <strong>Emma Davis</strong><br>Roof Repair
+                    <span>Signal in 75007 - Yesterday, 02:20 PM</span>
+                </div>
+                <div class="feed-item replace">
+                    <strong>James Rodriguez</strong><br>Replacement Request
+                    <span>Signal in 75023 - Yesterday, 11:10 AM</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-nav">
+            <h1>Daily Demand Flow</h1>
+            <div class="header-controls">
+                <div class="search-bar">
+                    <i class="fas fa-search"></i>
+                    <input type="text" placeholder="Global Search">
+                </div>
+                <div class="time-filters">
+                    <button class="active">Today</button>
+                    <button>7d</button>
+                    <button>30d</button>
+                </div>
+                <div class="user-actions">
+                    <i class="fas fa-bell"></i>
+                    <i class="fas fa-user-circle"></i>
+                </div>
+            </div>
+        </header>
+
+        <div class="dashboard-grid">
+            
+            <div class="panel">
+                <div class="panel-header">
+                    <span>Lead Demand Metrics</span>
+                    <span style="color:var(--text-muted); font-size:11px;">Last Updated: 06:00 AM</span>
+                </div>
+                <div class="metrics-row">
+                    <div class="donut-container">
+                        <canvas id="leadsDoughnut"></canvas>
+                        <div class="donut-center">
+                            <h2>1,420</h2>
+                            <p>Captured</p>
+                        </div>
+                    </div>
+                    <ul class="legend-list">
+                        <li><div class="legend-dot" style="background:var(--accent-red)"></div> Replace (70%)</li>
+                        <li><div class="legend-dot" style="background:#555"></div> Repair (30%)</li>
+                    </ul>
+                    <div class="donut-container large">
+                        <canvas id="totalDoughnut"></canvas>
+                        <div class="donut-center large">
+                            <h2>984</h2>
+                            <p>Replacements</p>
+                        </div>
+                    </div>
+                    <div class="radar-container">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header"><span>Lead Source & Age Matrix</span></div>
+                <div class="mosaic-grid">
+                    <div class="m-box m-red">
+                        <div><h4>0-24hr (Fresh)</h4><h2>412</h2></div>
+                        <span style="font-size:10px; opacity:0.8;">Priority Routing</span>
+                    </div>
+                    <div class="m-box m-orange">
+                        <div><h4>24-48hr</h4><h2>357</h2></div>
+                        <span style="font-size:10px; opacity:0.8;">Standard Queue</span>
+                    </div>
+                    <div class="m-box m-yellow">
+                        <div><h4>48h+ (Aged)</h4><h2>215</h2></div>
+                    </div>
+                    <div class="m-box m-purple">
+                        <div><h4>Archived</h4><h2>436</h2></div>
+                    </div>
+                    <div class="m-box m-red" style="grid-column: 2; grid-row: 2;">
+                        <div><h4>Direct</h4><h2>820</h2></div>
+                    </div>
+                    <div class="m-box m-yellow" style="grid-column: 3; grid-row: 2;">
+                        <div><h4>Organic</h4><h2>410</h2></div>
+                    </div>
+                    <div class="m-box m-green" style="grid-column: 4; grid-row: 2;">
+                        <div><h4>Referral</h4><h2>190</h2></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">Daily Lead Volume Trend</div>
+                <div class="chart-wrapper">
+                    <canvas id="areaChart"></canvas>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">Service Type Breakdown</div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+                    <ul class="legend-list" style="margin-bottom:20px;">
+                        <li><div class="legend-dot" style="background:var(--accent-red)"></div> Replacement Target</li>
+                        <li><div class="legend-dot" style="background:#555"></div> Repair Target</li>
+                    </ul>
+                    <div class="semi-circle-container">
+                        <canvas id="semiCircleChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">Top Lead Concentration (Live Heatmap)</div>
+                <div class="map-container">
+                    <ul class="map-list">
+                        <li><span class="zip">75002</span> <span>84</span></li>
+                        <li><span class="zip">75035</span> <span>72</span></li>
+                        <li><span class="zip">75007</span> <span>45</span></li>
+                        <li><span class="zip">75023</span> <span>38</span></li>
+                        <li><span class="zip">76248</span> <span>21</span></li>
+                    </ul>
+                    <div class="map-visual">
+                        <div id="realMap"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header"><span>Pipeline Feed</span></div>
+                <table>
+                    <thead>
+                        <tr><th>Client Name</th><th>Request Type</th><th>ZIP</th><th>Logged</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Marcus Johnson</td><td>Replacement</td><td>75035</td><td>Today, 09:14 AM</td></tr>
+                        <tr><td>Sarah Williams</td><td>Repair</td><td>75002</td><td>Today, 08:30 AM</td></tr>
+                        <tr><td>David Lee</td><td>Replacement</td><td>76248</td><td>Yesterday</td></tr>
+                        <tr><td>Emma Davis</td><td>Repair</td><td>75007</td><td>Yesterday</td></tr>
+                        <tr><td>James Rodriguez</td><td>Replacement</td><td>75023</td><td>Yesterday</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- 1. CHART.JS CONFIGURATION ---
+        Chart.defaults.color = '#8b8b99';
+        Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+        Chart.defaults.plugins.legend.display = false;
+        Chart.defaults.animation.duration = 1500;
+        Chart.defaults.animation.easing = 'easeOutQuart';
+
+        new Chart(document.getElementById('leadsDoughnut'), {
+            type: 'doughnut',
+            data: { labels: ['Replace', 'Repair'], datasets: [{ data: [984, 436], backgroundColor: ['#e62e4d', '#555'], borderWidth: 0, cutout: '80%' }] },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        new Chart(document.getElementById('totalDoughnut'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Replacements', 'Remaining'],
+                datasets: [
+                    { data: [70, 30], backgroundColor: ['#e62e4d', '#1a1a1f'], borderColor: ['#e62e4d', '#333'], borderWidth: 1, cutout: '85%' },
+                    { data: [100], backgroundColor: ['transparent'], borderColor: ['#333'], borderWidth: 1, cutout: '95%', radius: '70%' }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: {
+                labels: ['Volume', 'Quality', 'Coverage', 'Close Rate', 'Velocity'],
+                datasets: [{ data: [80, 90, 60, 75, 85], borderColor: '#e62e4d', backgroundColor: 'rgba(230, 46, 77, 0.2)', borderWidth: 1, pointRadius: 0 }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { r: { angleLines: { color: '#333' }, grid: { color: '#333' }, pointLabels: { color: '#8b8b99', font: { size: 9 } }, ticks: { display: false } } }
+            }
+        });
+
+        const ctxArea = document.getElementById('areaChart').getContext('2d');
+        const gradArea = ctxArea.createLinearGradient(0, 0, 0, 200);
+        gradArea.addColorStop(0, 'rgba(230, 46, 77, 0.5)'); gradArea.addColorStop(1, 'rgba(230, 46, 77, 0.0)');
+        
+        new Chart(ctxArea, {
+            type: 'line',
+            data: {
+                labels: ['1st', '5th', '10th', '15th', '20th', '25th', 'Yesterday', 'Today'],
+                datasets: [{
+                    data: [120, 180, 150, 260, 310, 240, 380, 412],
+                    borderColor: '#e62e4d', backgroundColor: gradArea, borderWidth: 2, fill: true, tension: 0.4,
+                    pointRadius: 3, pointBackgroundColor: '#e62e4d'
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: { grid: { display: false } }, y: { grid: { color: '#2a2a35' }, border: { dash: [4, 4] } } }
+            }
+        });
+
+        new Chart(document.getElementById('semiCircleChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Replacement Goal', 'Repair Goal'],
+                datasets: [
+                    { data: [85, 15], backgroundColor: ['#e62e4d', '#222'], borderWidth: 2, borderColor: '#1a1a1f', cutout: '60%' },
+                    { data: [45, 55], backgroundColor: ['#555', '#222'], borderWidth: 2, borderColor: '#1a1a1f', cutout: '80%' }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, rotation: -90, circumference: 180 }
+        });
+
+        // --- 2. LEAFLET REAL HEATMAP CONFIGURATION ---
+        
+        // Initialize map centered on Dallas/Ft Worth
+        // Disabled interaction to keep it acting like a solid widget
+        const map = L.map('realMap', {
+            zoomControl: false,
+            dragging: false,
+            scrollWheelZoom: false,
+            doubleClickZoom: false,
+            boxZoom: false,
+            touchZoom: false
+        }).setView([32.90, -96.85], 9);
+
+        // Add CartoDB Dark Matter Base Tiles (Perfect for Dark Mode)
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 19
+        }).addTo(map);
+
+        // Generate cluster of fake coordinates for the heatmap around DFW zip codes
+        const heatPoints = [
+            // Format: [Lat, Lng, Intensity]
+            [33.150, -96.823, 0.9], // 75035 (Frisco/Hot)
+            [33.148, -96.820, 0.8],
+            [33.155, -96.825, 1.0],
+            
+            [33.080, -96.650, 0.8], // 75002 (Allen/Hot)
+            [33.085, -96.655, 0.9],
+            [33.075, -96.640, 0.7],
+            
+            [33.010, -96.860, 0.6], // 75007 (Carrollton/Warm)
+            [33.015, -96.865, 0.5],
+            
+            [33.050, -96.730, 0.5], // 75023 (Plano/Warm)
+            
+            [32.930, -97.180, 0.4], // 76248 (Keller/Cooler)
+            [32.935, -97.185, 0.3],
+
+            // Scatter some general Dallas area noise
+            [32.85, -96.75, 0.5],
+            [32.82, -96.80, 0.4],
+            [32.78, -96.79, 0.6]
+        ];
+
+        // Add Leaflet Heat Layer
+        L.heatLayer(heatPoints, {
+            radius: 20,
+            blur: 15,
+            maxZoom: 10,
+            // Custom gradient matching the dashboard's red/dark aesthetic
+            gradient: {
+                0.3: 'rgba(85, 85, 85, 0.8)',      // Grey
+                0.6: 'rgba(230, 126, 34, 0.8)',    // Orange
+                0.9: 'rgba(230, 46, 77, 1)'        // Crimson Red
+            }
+        }).addTo(map);
+
+    </script>
+</body>
+</html>
